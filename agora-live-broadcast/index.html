@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Agora live broadcast</title>
+  <link rel="stylesheet" href="src/style.css"></head>
+<body>
+<main>
+  <aside>
+    <h1>Live broadcast</h1>
+    <p class="sub">Agora Web SDK 4.x, live profile</p>
+    <div class="field"><label for="appId">App ID</label><input id="appId" autocomplete="off" spellcheck="false" /></div>
+    <div class="field"><label for="channel">Channel name</label><input id="channel" value="live-demo" autocomplete="off" spellcheck="false" /></div>
+    <div class="field"><label for="uid">User ID (number)</label><input id="uid" type="number" min="1" step="1" /></div>
+    <div class="field"><label for="token">Temporary token for this channel and user ID</label><input id="token" type="password" autocomplete="off" spellcheck="false" /></div>
+    <fieldset>
+      <legend>Join as</legend>
+      <label><input type="radio" name="role" value="host" checked /> Host (publishes audio and video)</label>
+      <label><input type="radio" name="role" value="audience" /> Audience (watch and listen only)</label>
+    </fieldset>
+    <div class="row"><button id="join" class="primary">Join</button><button id="leave" disabled>Leave</button></div>
+    <p id="status" role="status" aria-live="polite">Not connected.</p>
+    <div id="renew" hidden class="field">
+      <label for="newToken">New temporary token</label>
+      <input id="newToken" type="password" autocomplete="off" spellcheck="false" />
+      <button id="renewBtn">Renew token</button>
+    </div>
+  </aside>
+  <section class="stage">
+    <div id="hostControls" class="row" hidden>
+      <button id="micBtn">Mute microphone</button>
+      <button id="camBtn">Turn camera off</button>
+      <label class="meter">Mic level <progress id="meter" max="1" value="0"></progress></label>
+    </div>
+    <div id="localWrap" hidden>
+      <h2>Host preview <span class="live" id="liveTag" hidden>On air</span></h2>
+      <div id="local" class="video"></div>
+    </div>
+    <div>
+      <h2 id="remoteTitle">Audience player</h2>
+      <div id="remote" class="grid"></div>
+      <p id="remoteInfo" class="hint">Join to start.</p>
+    </div>
+  </section>
+</main>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
