@@ -443,7 +443,7 @@
     const chip = (t, cls) => { const s = document.createElement('span'); s.className = 'pill ' + (cls || ''); s.textContent = t; chips.appendChild(s); };
     chip(hostKey ? 'You are the tutor' : 'Joining as a learner', 'ghost');
     chip(roomInfo.count + ' of ' + roomInfo.max + ' in the room');
-    $('#peopleN').textContent = '1';
+    renderRosterCount();
     updateLayout();
 
     if (roomInfo.count >= roomInfo.max && !hostKey) {
