@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Live session · TutorCall</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <!-- ===== Top bar ===== -->
+  <header class="topbar">
+    <a class="iconbtn" href="/" id="backBtn" aria-label="Back to home"></a>
+    <div class="titlewrap">
+      <h1><span id="roomTitle">Live session</span></h1>
+      <span class="sub" id="roomSub">Connecting…</span>
+    </div>
+    <div class="topright">
+      <button class="pill inviteBtn" id="inviteBtn" type="button" title="Share invite link"></button>
+      <span class="pill" id="peopleCount" title="People in the room"></span>
+      <button class="pill" id="liteBtn" type="button" aria-pressed="false" title="Uses less data on weak connections"></button>
+      <span class="timer" title="Session time"><i></i><b id="timer">00:00</b></span>
+    </div>
+  </header>
+
+  <!-- ===== Main ===== -->
+  <main class="layout">
+    <section class="left">
+      <div class="stage pip" id="stage" data-count="1">
+        <div class="netbadge" id="netBadge"><span class="dot"></span><span id="netText">Connecting</span></div>
+        <div class="waiting" id="waiting">
+          <h3>Waiting for others to join</h3>
+          <p>Share the invite link. They will appear here as soon as they join.</p>
+          <button class="btn primary" id="waitInvite" type="button"></button>
+        </div>
+      </div>
+
+      <div class="controls" id="controls">
+        <button class="ctl" id="micBtn" type="button"></button>
+        <button class="ctl" id="camBtn" type="button"></button>
+        <button class="ctl" id="handBtn" type="button"></button>
+        <button class="ctl" id="screenBtn" type="button"></button>
+        <button class="ctl mob-only" id="boardBtn" type="button"></button>
+        <button class="ctl end" id="endBtn" type="button"></button>
+      </div>
+
+      <div class="notice">
+        <div class="badge" id="shieldIco"></div>
+        <div>
+          <b>Keep it safe and focused.</b> Sessions are for learning. Don't share personal phone numbers or addresses in chat, and learners under 18 should have a parent or guardian aware of the session.
+          <button class="link" id="summaryLink" type="button">Download session summary</button> to share notes with a guardian.
+        </div>
+      </div>
+    </section>
+
+    <aside class="panel" id="panel">
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" id="tabBoard" aria-selected="true" aria-controls="paneBoard"></button>
+        <button class="tab" role="tab" id="tabChat" aria-selected="false" aria-controls="paneChat"></button>
+      </div>
+
+      <!-- Whiteboard + notes -->
+      <div class="pane show" id="paneBoard" role="tabpanel" aria-labelledby="tabBoard">
+        <div class="lesson">
+          <div><h3 id="lessonTitle">Whiteboard</h3><small id="lessonSub"></small></div>
+          <span class="sync" id="syncPill">Synced</span>
+        </div>
+        <div class="scroll">
+          <div class="board-wrap"><canvas id="board" aria-label="Shared whiteboard"></canvas></div>
+          <div class="tools" id="tools">
+            <button class="swatch" data-color="#0f3d2e" style="background:#0f3d2e" aria-label="Dark green" aria-pressed="true"></button>
+            <button class="swatch" data-color="#1d4ed8" style="background:#1d4ed8" aria-label="Blue" aria-pressed="false"></button>
+            <button class="swatch" data-color="#dc2626" style="background:#dc2626" aria-label="Red" aria-pressed="false"></button>
+            <button class="swatch" data-color="#d97706" style="background:#d97706" aria-label="Orange" aria-pressed="false"></button>
+            <button class="swatch" data-color="#111111" style="background:#111111" aria-label="Black" aria-pressed="false"></button>
+            <input type="range" id="penSize" min="2" max="14" value="4" aria-label="Pen size">
+            <button class="toolbtn" id="eraserBtn" aria-pressed="false"></button>
+            <span class="sp"></span>
+            <button class="toolbtn" id="clearBtn" title="Clear the board for everyone (tutor only)"></button>
+          </div>
+
+          <div class="notes">
+            <h4>Session notes</h4>
+            <ul id="notesList"></ul>
+            <p class="empty" id="notesEmpty">No notes yet. Add key points for revision.</p>
+            <form class="noteform" id="noteForm" hidden>
+              <input id="noteInput" maxlength="300" placeholder="Type a note…" aria-label="Note text">
+              <button class="btn primary" type="submit">Add</button>
+            </form>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn" id="addNoteBtn" type="button"></button>
+          <button class="btn soft-green" id="saveBoardBtn" type="button"></button>
+        </div>
+      </div>
+
+      <!-- Chat -->
+      <div class="pane" id="paneChat" role="tabpanel" aria-labelledby="tabChat">
+        <div class="msgs" id="msgs" aria-live="polite"></div>
+        <form class="chatform" id="chatForm">
+          <input id="chatInput" maxlength="500" placeholder="Message everyone…" aria-label="Chat message" autocomplete="off">
+          <button type="submit" id="sendBtn" aria-label="Send"></button>
+        </form>
+      </div>
+    </aside>
+  </main>
+
+  <!-- ===== Lobby (before joining) ===== -->
+  <div class="overlay" id="lobbyOverlay">
+    <div class="lobby" id="lobby">
+      <div class="preview" id="preview">
+        <div class="video" id="pvVideo"></div>
+        <div class="msg-off" id="pvMsg">Checking your camera…</div>
+        <div class="pv-controls">
+          <button class="pv-btn" id="pvMic" type="button" aria-label="Toggle microphone"></button>
+          <button class="pv-btn" id="pvCam" type="button" aria-label="Toggle camera"></button>
+        </div>
+      </div>
+      <div>
+        <h2 id="lobbyTitle">Ready to join?</h2>
+        <p class="meta" id="lobbyMeta">Loading session…</p>
+        <div class="chip-row" id="lobbyChips"></div>
+        <label class="field"><span>Your name</span><input id="nameInput" maxlength="40" placeholder="Your name" autocomplete="name"></label>
+        <button class="btn primary block" id="joinBtn" type="button" disabled>Join session</button>
+        <div class="err" id="lobbyErr" role="alert"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== End / error screen ===== -->
+  <div class="overlay" id="endOverlay" hidden>
+    <div class="card endcard">
+      <div class="big" id="endIco"></div>
+      <h2 id="endTitle">Session ended</h2>
+      <p id="endText"></p>
+      <div class="stack" id="endActions"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <script src="/vendor/agora-rtc.js"></script>
+  <script src="/js/icons.js"></script>
+  <script src="/js/room.js"></script>
+</body>
+</html>

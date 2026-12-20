@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TutorCall: live tutoring sessions</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <div class="home">
+    <div class="home-nav"><span class="logo" id="logo"></span> TutorCall</div>
+
+    <div class="hero">
+      <div>
+        <h1>Live lessons that work on <em>any phone</em>.</h1>
+        <p class="lead">Start a 1-on-1 coaching session or a small group class in seconds. Share the link, and your learners join straight from the browser. No app to install.</p>
+        <div class="features">
+          <div class="feature"><b id="f1"></b><span>Crisp video and audio, with automatic fallback when the network struggles.</span></div>
+          <div class="feature"><b id="f2"></b><span>Live whiteboard that everyone sees as you draw.</span></div>
+          <div class="feature"><b id="f3"></b><span>3G Lite mode cuts data use for learners on weak connections.</span></div>
+          <div class="feature"><b id="f4"></b><span>Session notes and a downloadable summary for revision or guardians.</span></div>
+        </div>
+      </div>
+
+      <div>
+        <form class="card" id="createForm">
+          <h2>Start a session</h2>
+          <p class="hint">You become the tutor. Share the link with your learner(s).</p>
+          <label class="field"><span>Your name</span><input id="cName" required maxlength="40" placeholder="e.g. Mr. David Ochieng" autocomplete="name"></label>
+          <label class="field"><span>Session title</span><input id="cTitle" maxlength="60" placeholder="e.g. Physics Paper 2"></label>
+          <label class="field"><span>Topic / subject tag</span><input id="cTopic" maxlength="80" placeholder="e.g. KCSE Physics"></label>
+          <div class="field">
+            <span>Session type</span>
+            <div class="seg" role="radiogroup" aria-label="Session type">
+              <label><input type="radio" name="mode" value="one" checked><span id="m1"></span></label>
+              <label><input type="radio" name="mode" value="group"><span id="m2"></span></label>
+            </div>
+          </div>
+          <button class="btn primary block" id="createBtn" type="submit">Create session</button>
+          <div class="err" id="createErr" role="alert"></div>
+        </form>
+
+        <form class="card" id="joinForm">
+          <h2>Join a session</h2>
+          <p class="hint">Paste the link or room code your tutor sent you.</p>
+          <label class="field"><span>Link or room code</span><input id="jCode" required placeholder="https://… or a3f9c01d" autocomplete="off"></label>
+          <button class="btn block" type="submit">Join</button>
+          <div class="err" id="joinErr" role="alert"></div>
+        </form>
+      </div>
+    </div>
+
+    <p class="footnote">Tip: use headphones to avoid echo, and sit facing a window or lamp so your face is lit.</p>
+  </div>
+
+  <script src="/js/icons.js"></script>
+  <script src="/js/home.js"></script>
+</body>
+</html>
