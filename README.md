@@ -28,6 +28,16 @@ npm start                   # http://localhost:3000
 
 Camera and microphone only work on `localhost` or `https://`.
 
+## Tests
+
+```bash
+npm test
+```
+
+Checks the server with dummy Agora keys. Video, camera and screen share still need testing on real devices.
+
+Health check path for your host: `/healthz`
+
 ## Config (`.env` or your host's Environment settings)
 
 | Variable | Meaning |

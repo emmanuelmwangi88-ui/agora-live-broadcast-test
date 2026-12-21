@@ -99,17 +99,33 @@
     if (me) refreshTile(session.uid);
   }
 
-  function toggleMic() {
+  // A track that was off when joining is published the first time it is turned on.
+  const isPublished = (t) => !!client && client.localTracks.includes(t);
+  async function publishIfNeeded(track) {
+    if (!client || client.connectionState !== 'CONNECTED' || isPublished(track)) return;
+    await client.publish(track);
+  }
+  async function toggleMic() {
     if (!micTrack) return;
     micOn = !micOn;
-    safe(() => micTrack.setEnabled(micOn));
     renderControls();
+    try {
+      await micTrack.setEnabled(micOn);
+      if (micOn) await publishIfNeeded(micTrack);
+    } catch { toast('Could not change the microphone. Try again.'); }
   }
-  function toggleCam() {
+  async function toggleCam() {
     if (!camTrack) return;
     camOn = !camOn;
-    safe(() => camTrack.setEnabled(camOn));
     renderControls();
+    try {
+      await camTrack.setEnabled(camOn);
+      if (camOn && !sharing) {
+        await publishIfNeeded(camTrack);
+        const box = me ? tileVideo(session.uid) : $('#pvVideo');
+        if (box) camTrack.play(box, { mirror: true });
+      }
+    } catch { toast('Could not change the camera. Try again.'); }
   }
   micBtn.onclick = $('#pvMic').onclick = toggleMic;
   camBtn.onclick = $('#pvCam').onclick = () => { toggleCam(); updatePreviewMsg(); };
@@ -215,7 +231,13 @@
 
     const flags = t.querySelector('.flags');
     flags.innerHTML = '';
-    if (info.hand) { const f = document.createElement('span'); f.className = 'flag hand'; f.textContent = '✋'; f.title = 'Hand raised'; flags.appendChild(f); }
+    if (info.hand) { const f = document.createElement('span'); f.className = 'flag hand'; f.textContent = '✋'; f.title = 'Hand raised';
+      if (!isSelf && me && me.role === 'tutor') {
+        f.title = 'Tap to lower this hand';
+        f.style.cursor = 'pointer';
+        f.onclick = () => wsSend({ type: 'lowerHand', uid });
+      }
+      flags.appendChild(f); }
     if (!st.audio) { const f = document.createElement('span'); f.className = 'flag'; f.title = 'Muted'; f.innerHTML = icon('micOff'); flags.appendChild(f); }
 
     t.classList.toggle('novideo', !st.video);
@@ -248,6 +270,7 @@
   // ---------- Agora ----------
   async function fetchToken(renew) {
     const body = { roomId };
+    if (hostKey) body.hostKey = hostKey;
     if (renew && session) { body.uid = session.uid; body.sig = session.sig; }
     const res = await fetch('/api/token', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
@@ -369,9 +392,9 @@
     const st = screenTrack;
     st.on('track-ended', stopScreen);
     try {
-      if (camTrack) await client.unpublish(camTrack);
+      if (camTrack && isPublished(camTrack)) await client.unpublish(camTrack);
       await client.publish(st);
-    } catch (e) { toast('Could not publish your screen.'); screenTrack = null; st.close(); if (camTrack) safe(() => client.publish(camTrack)); return; }
+    } catch (e) { toast('Could not publish your screen.'); screenTrack = null; st.close(); if (camTrack && camOn) safe(() => publishIfNeeded(camTrack)); return; }
     sharing = true;
     if (camTrack) camTrack.stop();
     st.play(tileVideo(session.uid), { fit: 'contain' });
@@ -385,12 +408,19 @@
     try { await client.unpublish(st); } catch { /* ignore */ }
     st.close();
     if (camTrack) {
-      try { await client.publish(camTrack); } catch { /* ignore */ }
+      try { if (camOn) await publishIfNeeded(camTrack); } catch { /* ignore */ }
       camTrack.play(tileVideo(session.uid), { mirror: true });
     }
     wsSend({ type: 'screen', on: false });
     renderControls();
   }
+
+  // ---------- keep the screen on during a lesson ----------
+  async function keepAwake() {
+    if (leaving || !startedAt || document.visibilityState !== 'visible' || !navigator.wakeLock) return;
+    try { await navigator.wakeLock.request('screen'); } catch { /* e.g. battery saver */ }
+  }
+  document.addEventListener('visibilitychange', keepAwake);
 
   // ---------- lobby ----------
   function updatePreviewMsg() {
@@ -467,15 +497,13 @@
     btn.disabled = true; btn.textContent = 'Joining…';
     try {
       await previewPromise;
-      session = await fetchToken(false);
+      session = await fetchToken(!!session); // a retry reuses the same seat
       client = AgoraRTC.createClient({ mode: 'rtc', codec: 'vp8' });
       wireClient();
       await client.join(session.appId, session.channel, session.token, session.uid);
       safe(() => client.enableDualStream());
-      const tracks = [micTrack, camTrack].filter(Boolean);
+      const tracks = [micTrack, camTrack].filter((t) => t && t.enabled);
       if (tracks.length) await client.publish(tracks);
-      if (micTrack) safe(() => micTrack.setEnabled(micOn));
-      if (camTrack) safe(() => camTrack.setEnabled(camOn));
     } catch (e) {
       btn.disabled = false; btn.textContent = 'Join session';
       err.textContent = e && e.status === 409 ? 'This room is full right now.' : (e && e.message) || 'Could not join. Please try again.';
@@ -492,6 +520,7 @@
     connectWS();
     startVolumePoll();
     startedAt = Date.now();
+    keepAwake();
     timerId = setInterval(tick, 1000);
     tick();
     if (lite && camTrack) setLite(true);
@@ -549,6 +578,7 @@
       case 'stroke': strokes.push(m.stroke); drawSeg(m.stroke); break;
       case 'clearBoard': strokes = []; redrawBoard(); toast('The tutor cleared the board.'); break;
       case 'note': notes.push(m.note); renderNotes(); break;
+      case 'lowerHand': myHand = false; renderControls(); toast('The tutor lowered your hand.'); break;
       case 'ended': leave('ended'); break;
       case 'error':
         if (m.fatal) leave('error', m.error);

@@ -39,12 +39,40 @@ app.get('/vendor/agora-rtc.js', (_req, res) => {
   res.sendFile(AGORA_SDK);
 });
 
+// Simple per-IP limit. Generous, because mobile users often share one IP.
+app.set('trust proxy', 1); // Render sits behind one proxy
+const hits = new Map();
+setInterval(() => hits.clear(), 60 * 1000).unref();
+const rateLimit = (max) => (req, res, next) => {
+  const key = `${req.path}|${req.ip}`;
+  hits.set(key, (hits.get(key) || 0) + 1);
+  if (hits.get(key) > max) return res.status(429).json({ error: 'Too many requests. Wait a minute and try again.' });
+  next();
+};
+
+app.get('/healthz', (_req, res) => res.json({ ok: true }));
+
 // ---- Rooms (in memory; fine for a single small server) ----
 const rooms = new Map();
 
-const cleanText = (v, max) => String(v ?? '').replace(/[<>]/g, '').trim().slice(0, max);
+const cleanText = (v, max) => String(v ?? '').trim().slice(0, max);
 const newRoomId = () => crypto.randomBytes(4).toString('hex'); // e.g. a3f9c01d
 const limitOf = (room) => (room.mode === 'one' ? 2 : MAX_PARTICIPANTS);
+
+// Seats are taken by connected people and by tokens issued in the last 60s.
+// One seat is kept free for the tutor until the tutor arrives.
+const SEAT_HOLD_MS = 60 * 1000;
+function isFull(room, isHost, uid) {
+  const taken = new Map();
+  for (const [id, s] of room.holds) {
+    if (s.until < Date.now()) room.holds.delete(id);
+    else taken.set(id, s.isHost);
+  }
+  for (const [id, c] of room.clients) taken.set(id, c.role === 'tutor');
+  taken.delete(uid);
+  const hostIn = [...taken.values()].includes(true);
+  return taken.size >= limitOf(room) - (!isHost && !hostIn ? 1 : 0);
+}
 
 function publicRoom(room) {
   return {
@@ -58,10 +86,10 @@ function publicRoom(room) {
 }
 
 // Create a room. The creator gets a hostKey so they (and only they) are the tutor.
-app.post('/api/rooms', (req, res) => {
-  const title = cleanText(req.body.title, 60) || 'Tutoring Session';
-  const topic = cleanText(req.body.topic, 80) || 'General';
-  const mode = req.body.mode === 'group' ? 'group' : 'one';
+app.post('/api/rooms', rateLimit(10), (req, res) => {
+  const title = cleanText(req.body?.title, 60) || 'Tutoring Session';
+  const topic = cleanText(req.body?.topic, 80) || 'General';
+  const mode = req.body?.mode === 'group' ? 'group' : 'one';
   const room = {
     id: newRoomId(),
     title,
@@ -72,6 +100,7 @@ app.post('/api/rooms', (req, res) => {
     lastActive: Date.now(),
     ended: false,
     clients: new Map(),
+    holds: new Map(),
     board: [], // drawing segments, so late joiners see the board
     notes: [],
     chat: []
@@ -89,20 +118,18 @@ app.get('/api/rooms/:id', (req, res) => {
 
 // Issue a short-lived Agora token. The certificate never leaves the server.
 // First call: no uid -> server picks one. Renewal: send uid + sig to keep the same uid.
-app.post('/api/token', (req, res) => {
-  const roomId = cleanText(req.body.roomId, 32);
+app.post('/api/token', rateLimit(30), (req, res) => {
+  const roomId = cleanText(req.body?.roomId, 32);
   const room = rooms.get(roomId);
   if (!room) return res.status(404).json({ error: 'Room not found.' });
   if (room.ended) return res.status(410).json({ error: 'This session has ended.' });
 
-  let uid = Number(req.body.uid);
-  const renewing = Number.isInteger(uid) && validSig(roomId, uid, req.body.sig);
-  if (!renewing) {
-    if (room.clients.size >= limitOf(room)) {
-      return res.status(409).json({ error: 'This room is full.' });
-    }
-    uid = crypto.randomInt(1000, 2 ** 31 - 1);
-  }
+  let uid = Number(req.body?.uid);
+  const renewing = Number.isInteger(uid) && validSig(roomId, uid, req.body?.sig);
+  if (!renewing) uid = crypto.randomInt(1000, 2 ** 31 - 1);
+  const isHost = req.body?.hostKey === room.hostKey;
+  if (isFull(room, isHost, uid)) return res.status(409).json({ error: 'This room is full.' });
+  if (!room.clients.has(uid)) room.holds.set(uid, { isHost, until: Date.now() + SEAT_HOLD_MS });
 
   const expire = Math.floor(Date.now() / 1000) + TOKEN_TTL;
   const token = RtcTokenBuilder.buildTokenWithUid(
@@ -126,19 +153,24 @@ wss.on('connection', (ws) => {
   let room = null;
   let me = null;
 
+  ws.isAlive = true;
+  ws.on('pong', () => { ws.isAlive = true; });
+  ws.on('error', () => {}); // a bad frame must not crash the server
+
   ws.on('message', (raw) => {
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
+    if (!msg || typeof msg !== 'object') return;
 
     if (msg.type === 'join') {
       const r = rooms.get(cleanText(msg.roomId, 32));
       const uid = Number(msg.uid);
-      if (!r || r.ended) return send(ws, { type: 'error', error: 'Room not found or ended.' });
+      if (!r || r.ended) return send(ws, { type: 'error', error: 'Room not found or ended.', fatal: true });
       if (!Number.isInteger(uid) || !validSig(r.id, uid, msg.sig)) {
         return send(ws, { type: 'error', error: 'Invalid session. Please rejoin from the link.' });
       }
       const existing = r.clients.get(uid);
-      if (!existing && r.clients.size >= limitOf(r)) {
+      if (!existing && isFull(r, msg.hostKey === r.hostKey, uid)) {
         return send(ws, { type: 'error', error: 'This room is full.', fatal: true });
       }
       if (existing) { try { existing.ws.close(); } catch {} } // reconnect replaces old socket
@@ -151,6 +183,7 @@ wss.on('connection', (ws) => {
         role: isHost ? 'tutor' : 'student'
       };
       room.clients.set(uid, me);
+      room.holds.delete(uid);
       room.lastActive = Date.now();
       send(ws, {
         type: 'welcome', me: { uid, name: me.name, role: me.role },
@@ -177,6 +210,16 @@ wss.on('connection', (ws) => {
       }
       case 'hand': {
         me.hand = !!msg.up;
+        const out = { type: 'roster', roster: roster(room) };
+        broadcast(room, out); send(ws, out);
+        break;
+      }
+      case 'lowerHand': { // tutor only
+        if (me.role !== 'tutor') return;
+        const target = room.clients.get(Number(msg.uid));
+        if (!target) return;
+        target.hand = false;
+        send(target.ws, { type: 'lowerHand' });
         const out = { type: 'roster', roster: roster(room) };
         broadcast(room, out); send(ws, out);
         break;
@@ -234,6 +277,15 @@ wss.on('connection', (ws) => {
     broadcast(room, { type: 'roster', roster: roster(room), left: me.name });
   });
 });
+
+// Drop connections that stopped answering (e.g. a phone that lost signal).
+setInterval(() => {
+  for (const ws of wss.clients) {
+    if (!ws.isAlive) { ws.terminate(); continue; }
+    ws.isAlive = false;
+    ws.ping();
+  }
+}, 30 * 1000).unref();
 
 // Remove rooms that have been empty for 30+ minutes.
 setInterval(() => {
